@@ -39,3 +39,18 @@ def embed_query(query: str) -> np.ndarray:
     """Embed a single user query into a 1D float32 numpy array."""
     vectors = embed_texts([query], batch_size=1)
     return vectors[0]
+
+
+def cosine_similarity_matrix(query_vec: np.ndarray, doc_vecs: np.ndarray) -> np.ndarray:
+    """Compute cosine similarity between a 1D query vector and 2D document vectors."""
+    if doc_vecs.size == 0 or query_vec.size == 0:
+        return np.empty((0,), dtype=np.float32)
+
+    q = query_vec.astype(np.float32).reshape(1, -1)
+    d = doc_vecs.astype(np.float32)
+
+    q_norm = np.linalg.norm(q, axis=1, keepdims=True) + 1e-10
+    d_norm = np.linalg.norm(d, axis=1, keepdims=True) + 1e-10
+
+    sims = np.dot(d / d_norm, (q / q_norm).T).squeeze(-1)
+    return sims
