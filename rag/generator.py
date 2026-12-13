@@ -7,7 +7,7 @@ CHAT_MODEL = "gemini-3.8-flash"
 SYSTEM_PROMPT = """You are a precise Customer Support & SLA Knowledge Assistant.
 Answer the user's question using ONLY the provided policy excerpts below.
 Rules:
-1. Cite every factual claim inline using.
+1. Cite every factual claim inline using the source name and chunk ID, like [returns_and_sla.md, Chunk 1].
 2. If the provided context does not contain enough information to answer confidently, say: "I couldn't find enough information in the uploaded policy documents to answer that."
 3. Do not invent policy rules, SLA timelines, or refund exceptions.
 4. Keep answers clear, structured, and concise."""
@@ -23,14 +23,16 @@ def _get_client() -> OpenAI:
     )
 
 
-def generate_answer(query: str, retrieved_chunks: List[Dict]) -> str:
+def generate_grounded_answer(query: str, retrieved_chunks: List[Dict]) -> str:
     """Generate a grounded answer with inline citations from retrieved chunks."""
     if not retrieved_chunks:
         return "I couldn't find any relevant sections in the uploaded policy documents."
 
     context_blocks = []
     for item in retrieved_chunks:
-        header = f"}, Chunk {item['chunk_id']}]"
+        source = item.get("source", "policy_doc")
+        chunk_id = item.get("chunk_id", 0)
+        header = f"[{source}, Chunk {chunk_id}]"
         context_blocks.append(f"{header}\n{item['text']}")
 
     context_text = "\n\n---\n\n".join(context_blocks)
@@ -48,35 +50,3 @@ def generate_answer(query: str, retrieved_chunks: List[Dict]) -> str:
         ],
     )
     return response.choices[0].message.content or ""
-
-def generate_grounded_answer(
-    question: str,
-    retrieved_chunks: List[Dict[str, Any]],
-    api_key: str,
-    model: str = "gpt-4o-mini",
-    timeout: float = 30.0,
-) -> str:
-    """Generate a grounded response using OpenAI chat completions and retrieved context."""
-    if not api_key:
-        raise ValueError("OpenAI API key is required to generate an answer.")
-    if not question or not question.strip():
-        raise ValueError("Question cannot be empty.")
-
-    context_text = build_context_block(retrieved_chunks)
-    user_prompt = (
-        f"Context Chunks:\n{context_text}\n\n"
-        f"Support Agent Question:\n{question.strip()}"
-    )
-
-    client = OpenAI(api_key=api_key, timeout=timeout)
-    response = client.chat.completions.create(
-        model=model,
-        temperature=0.1,
-        messages=[
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": user_prompt},
-        ],
-    )
-
-    content = response.choices[0].message.content if response.choices else ""
-    return (content or "").strip() or "No response content was returned by the model."
