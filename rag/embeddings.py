@@ -1,52 +1,41 @@
+import os
 from typing import List
 import numpy as np
 from openai import OpenAI
 
+EMBEDDING_MODEL = "text-embedding-004"
 
-def embed_texts(
-    texts: List[str],
-    api_key: str,
-    model: str = "text-embedding-3-small",
-    timeout: float = 30.0,
-) -> np.ndarray:
-    """Generate a 2D float32 array of embeddings for a list of non-empty strings."""
+
+def _get_client() -> OpenAI:
+    api_key = os.environ.get("GEMINI_API_KEY")
     if not api_key:
-        raise ValueError("OpenAI API key is required to generate embeddings.")
+        raise ValueError("GEMINI_API_KEY is not set.")
+    return OpenAI(
+        api_key=api_key,
+        base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
+    )
+
+
+def embed_texts(texts: List[str], batch_size: int = 32) -> np.ndarray:
+    """Embed a list of text chunks into a 2D float32 numpy array."""
     if not texts:
         return np.empty((0, 0), dtype=np.float32)
 
-    cleaned = [t.strip() for t in texts if t and t.strip()]
-    if not cleaned:
-        return np.empty((0, 0), dtype=np.float32)
+    client = _get_client()
+    all_embeddings: List[List[float]] = []
 
-    client = OpenAI(api_key=api_key, timeout=timeout)
-    vectors: List[List[float]] = []
-    batch_size = 100
+    for i in range(0, len(texts), batch_size):
+        batch = texts[i : i + batch_size]
+        response = client.embeddings.create(
+            model=EMBEDDING_MODEL,
+            input=batch,
+        )
+        all_embeddings.extend([item.embedding for item in response.data])
 
-    for i in range(0, len(cleaned), batch_size):
-        batch = cleaned[i : i + batch_size]
-        response = client.embeddings.create(model=model, input=batch)
-        batch_vectors = [item.embedding for item in response.data]
-        vectors.extend(batch_vectors)
-
-    return np.asarray(vectors, dtype=np.float32)
+    return np.array(all_embeddings, dtype=np.float32)
 
 
-def cosine_similarity_matrix(query_vec: np.ndarray, doc_matrix: np.ndarray) -> np.ndarray:
-    """Compute cosine similarity scores between a 1D query vector and a 2D document matrix."""
-    if doc_matrix.size == 0 or query_vec.size == 0:
-        return np.empty((0,), dtype=np.float32)
-
-    q = np.asarray(query_vec, dtype=np.float32).reshape(-1)
-    m = np.asarray(doc_matrix, dtype=np.float32)
-
-    q_norm = float(np.linalg.norm(q))
-    if q_norm == 0.0:
-        return np.zeros((m.shape[0],), dtype=np.float32)
-
-    m_norms = np.linalg.norm(m, axis=1)
-    denom = m_norms * q_norm
-    scores = np.zeros((m.shape[0],), dtype=np.float32)
-    valid = denom > 0.0
-    scores[valid] = (m[valid] @ q) / denom[valid]
-    return scores
+def embed_query(query: str) -> np.ndarray:
+    """Embed a single user query into a 1D float32 numpy array."""
+    vectors = embed_texts([query], batch_size=1)
+    return vectors[0]
