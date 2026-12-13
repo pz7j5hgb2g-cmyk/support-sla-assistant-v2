@@ -71,3 +71,51 @@ def chunk_text(
         start += step
 
     return chunks
+
+
+def load_and_chunk_bytes(
+    file_name: str,
+    file_bytes: bytes,
+    chunk_size: int = 800,
+    overlap: int = 120,
+) -> List[DocumentChunk]:
+    """Extract text from uploaded/bundled bytes and return DocumentChunk items."""
+    raw_text = extract_text_from_bytes(file_name, file_bytes)
+    cleaned = "\n".join(line.strip() for line in raw_text.splitlines() if line.strip())
+    if not cleaned:
+        return []
+
+    chunks: List[DocumentChunk] = []
+    start = 0
+    chunk_id = 0
+    step = max(1, chunk_size - overlap)
+
+    while start < len(cleaned):
+        piece = cleaned[start : start + chunk_size].strip()
+        if piece:
+            chunks.append(
+                DocumentChunk(
+                    source=file_name,
+                    chunk_id=chunk_id,
+                    text=piece,
+                )
+            )
+            chunk_id += 1
+        start += step
+
+    return chunks
+
+
+def load_and_chunk_file(
+    filepath: Path,
+    chunk_size: int = 800,
+    overlap: int = 120,
+) -> List[DocumentChunk]:
+    """Load a local file path and return DocumentChunk items."""
+    path = Path(filepath)
+    return load_and_chunk_bytes(
+        path.name,
+        path.read_bytes(),
+        chunk_size=chunk_size,
+        overlap=overlap,
+    )
