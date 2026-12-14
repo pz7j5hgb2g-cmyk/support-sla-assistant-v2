@@ -30,7 +30,7 @@ Follow these rules strictly:
 3. If the answer is not clearly in the excerpts, say: "I don't know based on the loaded policy documents."
 4. Keep responses clear, accurate, and concise."""
 
-    def __init__(self, store: PolicyStore, model: str = "gemini-2.5-flash") -> None:
+    def __init__(self, store: PolicyStore, model: str = "gemini-3.5-flash-lite") -> None:
         self.store = store
         self.model = model
 
